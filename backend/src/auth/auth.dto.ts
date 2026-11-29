@@ -110,3 +110,9 @@ export class NomeExibicaoDto {
   @MaxLength(120)
   nomeExibicao: string;
 }
+
+export class EncerrarContaDto {
+  @IsString()
+  @MaxLength(32)
+  confirmacao: string;
+}

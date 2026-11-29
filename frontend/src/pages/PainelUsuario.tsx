@@ -16,7 +16,7 @@ function perfilIntensidade(media: number): string {
 }
 
 export default function PainelUsuario() {
-  const { usuario, atualizarUsuario } = useAuth();
+  const { usuario, atualizarUsuario, sair } = useAuth();
   const toast = useToast();
   const [ano, setAno] = useState<number>(new Date().getFullYear());
   const [dados, setDados] = useState<MeuPainel | null>(null);
@@ -29,6 +29,48 @@ export default function PainelUsuario() {
     usuario?.nomeExibicao || usuario?.nome || '',
   );
   const [salvandoNome, setSalvandoNome] = useState(false);
+  const [mostrarLgpd, setMostrarLgpd] = useState(false);
+  const [exportandoDados, setExportandoDados] = useState(false);
+  const [modalEncerrar, setModalEncerrar] = useState(false);
+  const [confirmacaoEncerrar, setConfirmacaoEncerrar] = useState('');
+  const [encerrandoConta, setEncerrandoConta] = useState(false);
+
+  async function baixarMeusDados() {
+    setExportandoDados(true);
+    try {
+      const payload = await api.exportarDados();
+      const blob = new Blob([JSON.stringify(payload, null, 2)], {
+        type: 'application/json;charset=utf-8',
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `meus-dados-cafezinho-infor-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      toast.ok('Seus dados foram exportados em JSON!');
+    } catch (err) {
+      toast.erro(err);
+    } finally {
+      setExportandoDados(false);
+    }
+  }
+
+  async function confirmarEncerramento(e: React.FormEvent) {
+    e.preventDefault();
+    setEncerrandoConta(true);
+    try {
+      const r = await api.encerrarConta(confirmacaoEncerrar.trim());
+      toast.ok(r.mensagem);
+      sair();
+    } catch (err) {
+      toast.erro(err);
+    } finally {
+      setEncerrandoConta(false);
+    }
+  }
 
   async function salvarNomeExibicao(e: React.FormEvent) {
     e.preventDefault();
@@ -725,6 +767,114 @@ export default function PainelUsuario() {
                 </table>
               </div>
             </section>
+          )}
+          {/* Seção discreta e expansível de Privacidade & LGPD */}
+          <section className="rounded-xl border border-stone-200 bg-white/80 p-4">
+            <button
+              type="button"
+              onClick={() => setMostrarLgpd((v) => !v)}
+              className="flex w-full items-center justify-between text-left text-xs font-semibold text-stone-600 hover:text-cafe-700"
+            >
+              <span>🔒 Privacidade e seus dados (LGPD)</span>
+              <span className="text-stone-400">{mostrarLgpd ? '▴ Recolher' : '▾ Abrir opções'}</span>
+            </button>
+
+            {mostrarLgpd && (
+              <div className="mt-4 space-y-4 border-t border-stone-100 pt-4 text-xs text-stone-600">
+                <p>
+                  Em conformidade com a <strong>LGPD (Lei nº 13.709/2018)</strong>, você pode
+                  consultar nossa{' '}
+                  <Link to="/privacidade" className="font-medium text-cafe-600 underline">
+                    Política de Privacidade
+                  </Link>{' '}
+                  e{' '}
+                  <Link to="/termos" className="font-medium text-cafe-600 underline">
+                    Termos de Uso
+                  </Link>
+                  , baixar uma cópia completa dos seus dados ou encerrar definitivamente sua conta
+                  no Cafezinho Infor.
+                </p>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    className="btn-secondary btn-sm"
+                    disabled={exportandoDados}
+                    onClick={() => void baixarMeusDados()}
+                  >
+                    {exportandoDados ? 'Exportando…' : '📥 Baixar meus dados (JSON)'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-danger btn-sm"
+                    onClick={() => {
+                      setConfirmacaoEncerrar('');
+                      setModalEncerrar(true);
+                    }}
+                  >
+                    Encerrar minha conta
+                  </button>
+                </div>
+              </div>
+            )}
+          </section>
+
+          {modalEncerrar && (
+            <div
+              className="fixed inset-0 z-40 flex items-center justify-center bg-black/50 p-4"
+              onClick={() => !encerrandoConta && setModalEncerrar(false)}
+            >
+              <form
+                onSubmit={(e) => void confirmarEncerramento(e)}
+                className="card w-full max-w-md space-y-4"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <h2 className="text-lg font-bold text-red-700">
+                  Encerrar conta no Cafezinho Infor
+                </h2>
+                <p className="text-sm text-stone-600">
+                  Esta ação é <strong>definitiva</strong>: seu nome, e-mail e dados pessoais serão{' '}
+                  <strong>anonimizados</strong> no Cafezinho Infor (preservando apenas os totais
+                  financeiros anônimos de rodadas já encerradas) e sua sessão será encerrada.
+                </p>
+                <p className="text-xs text-stone-500">
+                  Sua conta compartilhada <strong>Studios Melk</strong> em outros aplicativos (como o
+                  Quase Milionários) não será apagada.
+                </p>
+                <div>
+                  <label className="label" htmlFor="confirmar-encerrar">
+                    Digite <strong>ENCERRAR</strong> para confirmar:
+                  </label>
+                  <input
+                    id="confirmar-encerrar"
+                    className="input"
+                    required
+                    placeholder="ENCERRAR"
+                    value={confirmacaoEncerrar}
+                    onChange={(e) => setConfirmacaoEncerrar(e.target.value)}
+                  />
+                </div>
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    disabled={encerrandoConta}
+                    onClick={() => setModalEncerrar(false)}
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    className="btn-danger"
+                    disabled={
+                      encerrandoConta || confirmacaoEncerrar.trim().toUpperCase() !== 'ENCERRAR'
+                    }
+                  >
+                    {encerrandoConta ? 'Encerrando…' : 'Confirmar encerramento'}
+                  </button>
+                </div>
+              </form>
+            </div>
           )}
         </>
       )}

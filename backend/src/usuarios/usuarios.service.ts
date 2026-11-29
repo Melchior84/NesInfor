@@ -41,6 +41,7 @@ export class UsuariosService {
       nomeExibicao: string | null;
       email: string;
       perfil: 'ADMIN' | 'USUARIO';
+      isAuditor: number;
       ativo: number;
       emailVerificado: number;
       aprovado: number;
@@ -49,7 +50,7 @@ export class UsuariosService {
       criadoEm: Date;
     }>(
       `SELECT id, nome, COALESCE(NULLIF(TRIM(nome_exibicao), ''), nome) AS nomeExibicao,
-              email, perfil, (ativo = 1) AS ativo,
+              email, perfil, (is_auditor = 1) AS isAuditor, (ativo = 1) AS ativo,
               (email_verificado = 1) AS emailVerificado,
               (aprovado = 1) AS aprovado,
               (deve_trocar_senha = 1) AS deveTrocarSenha,
@@ -60,6 +61,7 @@ export class UsuariosService {
     return rows.map((u) => ({
       ...u,
       nomeExibicao: u.nomeExibicao?.trim() || u.nome,
+      isAuditor: u.perfil === 'ADMIN' && Boolean(u.isAuditor),
       ativo: Boolean(u.ativo),
       emailVerificado: Boolean(u.emailVerificado),
       aprovado: Boolean(u.aprovado),
@@ -160,33 +162,72 @@ export class UsuariosService {
       );
     }
 
+    const [existente] = await this.db.query<{
+      id: number;
+      perfil: 'ADMIN' | 'USUARIO';
+    }>('SELECT id, perfil FROM usuarios WHERE id = ?', [id]);
+    if (!existente) throw new NotFoundException('Usuario nao encontrado.');
+
+    const perfilFinal = dto.perfil ?? existente.perfil;
+    if (dto.isAuditor === true && perfilFinal !== 'ADMIN') {
+      throw new BadRequestException(
+        'Somente administradores podem ser nomeados auditores.',
+      );
+    }
+
     const sets: string[] = [];
     const params: any[] = [];
     if (dto.perfil !== undefined) {
       sets.push('perfil = ?');
       params.push(dto.perfil);
+      if (dto.perfil === 'USUARIO') {
+        sets.push('is_auditor = 0');
+      }
     }
     if (dto.ativo !== undefined) {
       sets.push('ativo = ?');
       params.push(dto.ativo ? 1 : 0);
     }
+    if (dto.isAuditor !== undefined && perfilFinal === 'ADMIN') {
+      sets.push('is_auditor = ?');
+      params.push(dto.isAuditor ? 1 : 0);
+    }
     if (!sets.length) throw new BadRequestException('Nada para atualizar.');
 
-    const res = await this.db.execute(
+    await this.db.execute(
       `UPDATE usuarios SET ${sets.join(', ')}, atualizado_em = NOW() WHERE id = ?`,
       [...params, id],
     );
-    if (!res.affectedRows) throw new NotFoundException('Usuario nao encontrado.');
 
-    const [usuario] = await this.db.query(
-      `SELECT id, nome, email, perfil, (ativo = 1) AS ativo,
+    const [usuario] = await this.db.query<{
+      id: number;
+      nome: string;
+      nomeExibicao: string | null;
+      email: string;
+      perfil: 'ADMIN' | 'USUARIO';
+      isAuditor: number;
+      ativo: number;
+      emailVerificado: number;
+      aprovado: number;
+      deveTrocarSenha: number;
+    }>(
+      `SELECT id, nome, COALESCE(NULLIF(TRIM(nome_exibicao), ''), nome) AS nomeExibicao,
+              email, perfil, (is_auditor = 1) AS isAuditor, (ativo = 1) AS ativo,
               (email_verificado = 1) AS emailVerificado,
               (aprovado = 1) AS aprovado,
               (deve_trocar_senha = 1) AS deveTrocarSenha
          FROM usuarios WHERE id = ?`,
       [id],
     );
-    return usuario;
+    return {
+      ...usuario,
+      nomeExibicao: usuario.nomeExibicao?.trim() || usuario.nome,
+      isAuditor: usuario.perfil === 'ADMIN' && Boolean(usuario.isAuditor),
+      ativo: Boolean(usuario.ativo),
+      emailVerificado: Boolean(usuario.emailVerificado),
+      aprovado: Boolean(usuario.aprovado),
+      deveTrocarSenha: Boolean(usuario.deveTrocarSenha),
+    };
   }
 
   /**

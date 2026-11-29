@@ -8,6 +8,10 @@ export class AtualizarUsuarioDto {
   @IsOptional()
   @IsBoolean()
   ativo?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  isAuditor?: boolean;
 }
 
 export class DominiosAprovadosDto {

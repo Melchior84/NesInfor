@@ -10,6 +10,7 @@ export interface Usuario {
   nomeExibicao: string;
   email: string;
   perfil: Perfil;
+  isAuditor?: boolean;
   deveTrocarSenha: boolean;
   tema?: Tema;
 }
@@ -325,4 +326,25 @@ export interface MeuPainel {
     capsulasSolicitadas: number;
     valorAPagar: number;
   }[];
+}
+
+export interface AuditLogItem {
+  id: number;
+  acao: string;
+  entidade: string;
+  entidadeId: string | null;
+  atorId: number | null;
+  atorNome: string | null;
+  atorEmail: string | null;
+  detalhes: Record<string, unknown> | null;
+  ip: string | null;
+  criadoEm: string;
+}
+
+export interface AuditoriaResponse {
+  itens: AuditLogItem[];
+  total: number;
+  pagina: number;
+  limite: number;
+  totalPaginas: number;
 }

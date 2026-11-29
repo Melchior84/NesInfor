@@ -3,13 +3,22 @@ import { useAuth } from '../auth/AuthContext';
 import { useToast } from '../components/Toast';
 import { api } from '../lib/api';
 import { dataHora } from '../lib/format';
-import type { UsuarioAdmin } from '../types';
+import type { AuditoriaResponse, UsuarioAdmin } from '../types';
 
-type AbaAdmin = 'usuarios' | 'dominios';
+type AbaAdmin = 'usuarios' | 'dominios' | 'auditoria';
+
+const COR_ACAO: Record<string, string> = {
+  CREATE: 'bg-emerald-100 text-emerald-800',
+  UPDATE: 'bg-sky-100 text-sky-800',
+  DELETE: 'bg-red-100 text-red-700',
+  CLOSE_ACCOUNT: 'bg-red-100 text-red-700',
+  EXPORT_DATA: 'bg-amber-100 text-amber-800',
+  SORTEAR_BRINDE: 'bg-amber-100 text-amber-800',
+};
 
 export default function AdminUsuarios() {
   const toast = useToast();
-  const { usuario } = useAuth();
+  const { usuario, atualizarUsuario } = useAuth();
   const [aba, setAba] = useState<AbaAdmin>('usuarios');
   const [lista, setLista] = useState<UsuarioAdmin[] | null>(null);
   const [busca, setBusca] = useState('');
@@ -21,6 +30,45 @@ export default function AdminUsuarios() {
     email: string;
     senhaTemporaria: string;
   } | null>(null);
+
+  // Estado da aba Auditoria (visivel apenas para ADMIN + Auditor)
+  const [auditDados, setAuditDados] = useState<AuditoriaResponse | null>(null);
+  const [auditCarregando, setAuditCarregando] = useState(false);
+  const [auditEntidade, setAuditEntidade] = useState('');
+  const [auditAcao, setAuditAcao] = useState('');
+  const [auditBusca, setAuditBusca] = useState('');
+  const [auditPagina, setAuditPagina] = useState(1);
+  const [auditExpandido, setAuditExpandido] = useState<number | null>(null);
+
+  const isAuditor = Boolean(usuario?.perfil === 'ADMIN' && usuario?.isAuditor);
+
+  const carregarAuditoria = useCallback(
+    async (pag = auditPagina) => {
+      if (!isAuditor) return;
+      setAuditCarregando(true);
+      try {
+        const res = await api.auditoria({
+          entidade: auditEntidade || undefined,
+          acao: auditAcao || undefined,
+          busca: auditBusca.trim() || undefined,
+          pagina: pag,
+          limite: 30,
+        });
+        setAuditDados(res);
+      } catch (e) {
+        toast.erro(e);
+      } finally {
+        setAuditCarregando(false);
+      }
+    },
+    [isAuditor, auditEntidade, auditAcao, auditBusca, auditPagina, toast],
+  );
+
+  useEffect(() => {
+    if (aba === 'auditoria' && isAuditor) {
+      void carregarAuditoria(auditPagina);
+    }
+  }, [aba, isAuditor, auditPagina, carregarAuditoria]);
 
   const carregar = useCallback(async () => {
     try {
@@ -106,7 +154,13 @@ export default function AdminUsuarios() {
 
   async function alterar(id: number, d: Parameters<typeof api.atualizarUsuario>[1]) {
     try {
-      await api.atualizarUsuario(id, d);
+      const atualizado = await api.atualizarUsuario(id, d);
+      if (usuario && id === usuario.id && d.isAuditor !== undefined) {
+        atualizarUsuario({ ...usuario, isAuditor: Boolean(atualizado.isAuditor) });
+        if (!atualizado.isAuditor && aba === 'auditoria') {
+          setAba('usuarios');
+        }
+      }
       await carregar();
     } catch (e) {
       toast.erro(e);
@@ -198,6 +252,23 @@ export default function AdminUsuarios() {
             <span>🌐</span>
             <span>Domínios</span>
           </button>
+          {isAuditor && (
+            <button
+              type="button"
+              onClick={() => {
+                setAuditPagina(1);
+                setAba('auditoria');
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-medium transition ${
+                aba === 'auditoria'
+                  ? 'bg-cafe-600 text-white shadow-sm'
+                  : 'text-stone-600 hover:bg-stone-100'
+              }`}
+            >
+              <span>🔍</span>
+              <span>Auditoria</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -315,6 +386,12 @@ export default function AdminUsuarios() {
                           </span>
                         )}
 
+                        {u.perfil === 'ADMIN' && u.isAuditor && (
+                          <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-semibold text-sky-800">
+                            🔍 Auditor
+                          </span>
+                        )}
+
                         {u.ativo ? (
                           <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
                             Ativo
@@ -351,32 +428,44 @@ export default function AdminUsuarios() {
                       </div>
                     </div>
 
-                    {!eu && (
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <button
-                          className="btn-secondary btn-sm"
-                          onClick={() => void zerarSenha(u)}
-                        >
-                          Zerar senha
-                        </button>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {u.perfil === 'ADMIN' && u.ativo && (
                         <button
                           className="btn-secondary btn-sm"
                           onClick={() =>
-                            void alterar(u.id, {
-                              perfil: u.perfil === 'ADMIN' ? 'USUARIO' : 'ADMIN',
-                            })
+                            void alterar(u.id, { isAuditor: !u.isAuditor })
                           }
                         >
-                          {u.perfil === 'ADMIN' ? 'Remover Admin' : 'Tornar Admin'}
+                          {u.isAuditor ? 'Remover Auditor' : '🔍 Nomear Auditor'}
                         </button>
-                        <button
-                          className={u.ativo ? 'btn-danger btn-sm' : 'btn-secondary btn-sm'}
-                          onClick={() => void alterar(u.id, { ativo: !u.ativo })}
-                        >
-                          {u.ativo ? 'Desativar' : 'Ativar'}
-                        </button>
-                      </div>
-                    )}
+                      )}
+                      {!eu && (
+                        <>
+                          <button
+                            className="btn-secondary btn-sm"
+                            onClick={() => void zerarSenha(u)}
+                          >
+                            Zerar senha
+                          </button>
+                          <button
+                            className="btn-secondary btn-sm"
+                            onClick={() =>
+                              void alterar(u.id, {
+                                perfil: u.perfil === 'ADMIN' ? 'USUARIO' : 'ADMIN',
+                              })
+                            }
+                          >
+                            {u.perfil === 'ADMIN' ? 'Remover Admin' : 'Tornar Admin'}
+                          </button>
+                          <button
+                            className={u.ativo ? 'btn-danger btn-sm' : 'btn-secondary btn-sm'}
+                            onClick={() => void alterar(u.id, { ativo: !u.ativo })}
+                          >
+                            {u.ativo ? 'Desativar' : 'Ativar'}
+                          </button>
+                        </>
+                      )}
+                    </div>
                   </div>
                 );
               })}
@@ -448,6 +537,167 @@ export default function AdminUsuarios() {
                   </button>
                 </div>
               ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* ABA: TRILHA DE AUDITORIA (EXCLUSIVA PARA ADMIN + AUDITOR) */}
+      {aba === 'auditoria' && isAuditor && (
+        <section className="card space-y-4 p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-bold text-stone-900">
+                Trilha de Auditoria ({auditDados?.total ?? 0})
+              </h2>
+              <p className="text-xs text-stone-500">
+                Registro automático de todas as alterações e eventos sensíveis do sistema (senhas e
+                tokens são redigidos automaticamente).
+              </p>
+            </div>
+            <button
+              type="button"
+              className="btn-secondary btn-sm"
+              disabled={auditCarregando}
+              onClick={() => void carregarAuditoria(auditPagina)}
+            >
+              {auditCarregando ? 'Atualizando…' : '↻ Atualizar'}
+            </button>
+          </div>
+
+          <div className="grid gap-2 sm:grid-cols-4">
+            <select
+              className="input text-xs"
+              value={auditEntidade}
+              onChange={(e) => {
+                setAuditEntidade(e.target.value);
+                setAuditPagina(1);
+              }}
+            >
+              <option value="">Todas as entidades</option>
+              <option value="auth">auth (Login / LGPD / Conta)</option>
+              <option value="usuarios">usuarios</option>
+              <option value="dominios">dominios</option>
+              <option value="capsulas">capsulas</option>
+              <option value="rodadas">rodadas</option>
+              <option value="solicitacoes">solicitacoes (Pedidos)</option>
+              <option value="pagamentos">pagamentos</option>
+              <option value="brindes">brindes (Sorteios)</option>
+            </select>
+
+            <select
+              className="input text-xs"
+              value={auditAcao}
+              onChange={(e) => {
+                setAuditAcao(e.target.value);
+                setAuditPagina(1);
+              }}
+            >
+              <option value="">Todas as ações</option>
+              <option value="CREATE">CREATE</option>
+              <option value="UPDATE">UPDATE</option>
+              <option value="DELETE">DELETE</option>
+              <option value="LOGIN">LOGIN</option>
+              <option value="LOGIN_GOOGLE">LOGIN_GOOGLE</option>
+              <option value="REGISTER">REGISTER</option>
+              <option value="APROVAR_USUARIO">APROVAR_USUARIO</option>
+              <option value="ADMIN_RESET_PASSWORD">ADMIN_RESET_PASSWORD</option>
+              <option value="SORTEAR_BRINDE">SORTEAR_BRINDE</option>
+              <option value="EXPORT_DATA">EXPORT_DATA (LGPD)</option>
+              <option value="CLOSE_ACCOUNT">CLOSE_ACCOUNT (LGPD)</option>
+            </select>
+
+            <input
+              type="search"
+              placeholder="Buscar por usuário, e-mail ou detalhe…"
+              className="input text-xs sm:col-span-2"
+              value={auditBusca}
+              onChange={(e) => {
+                setAuditBusca(e.target.value);
+                setAuditPagina(1);
+              }}
+            />
+          </div>
+
+          {auditCarregando && !auditDados ? (
+            <p className="text-sm text-stone-500">Carregando trilha de auditoria…</p>
+          ) : !auditDados || auditDados.itens.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-stone-200 bg-stone-50/70 p-6 text-center text-sm text-stone-500">
+              Nenhum registro de auditoria encontrado para os filtros informados.
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {auditDados.itens.map((item) => {
+                const aberto = auditExpandido === item.id;
+                const corBadge = COR_ACAO[item.acao] ?? 'bg-stone-100 text-stone-700';
+                return (
+                  <div
+                    key={item.id}
+                    className="rounded-xl border border-stone-200 bg-white px-4 py-3 text-xs"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className={`rounded-full px-2 py-0.5 font-semibold ${corBadge}`}>
+                          {item.acao}
+                        </span>
+                        <span className="font-bold text-stone-800">
+                          {item.entidade}
+                          {item.entidadeId ? ` #${item.entidadeId}` : ''}
+                        </span>
+                        <span className="text-stone-500">
+                          por <strong>{item.atorNome ?? 'Anônimo'}</strong>
+                          {item.atorEmail ? ` (${item.atorEmail})` : ''}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-3 text-stone-500">
+                        {item.ip && <span className="font-mono text-[11px]">{item.ip}</span>}
+                        <span>{dataHora(item.criadoEm)}</span>
+                        {item.detalhes && (
+                          <button
+                            type="button"
+                            className="font-medium text-cafe-600 hover:underline"
+                            onClick={() => setAuditExpandido(aberto ? null : item.id)}
+                          >
+                            {aberto ? 'Ocultar' : 'Detalhes'}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {aberto && item.detalhes && (
+                      <pre className="mt-2 overflow-x-auto rounded-lg bg-stone-50 p-2.5 font-mono text-[11px] text-stone-700 border border-stone-200">
+                        {JSON.stringify(item.detalhes, null, 2)}
+                      </pre>
+                    )}
+                  </div>
+                );
+              })}
+
+              {auditDados.totalPaginas > 1 && (
+                <div className="flex items-center justify-between pt-2 text-xs text-stone-500">
+                  <button
+                    type="button"
+                    className="btn-secondary btn-sm"
+                    disabled={auditPagina <= 1 || auditCarregando}
+                    onClick={() => setAuditPagina((p) => Math.max(1, p - 1))}
+                  >
+                    ← Anterior
+                  </button>
+                  <span>
+                    Página <strong>{auditDados.pagina}</strong> de{' '}
+                    <strong>{auditDados.totalPaginas}</strong>
+                  </span>
+                  <button
+                    type="button"
+                    className="btn-secondary btn-sm"
+                    disabled={auditPagina >= auditDados.totalPaginas || auditCarregando}
+                    onClick={() => setAuditPagina((p) => p + 1)}
+                  >
+                    Próxima →
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </section>

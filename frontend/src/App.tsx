@@ -10,6 +10,7 @@ import Historico from './pages/Historico';
 import Home from './pages/Home';
 import Login from './pages/Login';
 import PainelUsuario from './pages/PainelUsuario';
+import PrivacidadeTermos from './pages/PrivacidadeTermos';
 import RankingCafezinhos from './pages/RankingCafezinhos';
 import RedefinirSenha from './pages/RedefinirSenha';
 import Register from './pages/Register';
@@ -31,6 +32,8 @@ export default function App() {
         <Route path="/confirmar-email" element={<ConfirmarEmail />} />
         <Route path="/esqueci-senha" element={<EsqueciSenha />} />
         <Route path="/redefinir-senha" element={<RedefinirSenha />} />
+        <Route path="/privacidade" element={<PrivacidadeTermos />} />
+        <Route path="/termos" element={<PrivacidadeTermos />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     );
@@ -57,6 +60,8 @@ export default function App() {
         {admin && <Route path="admin/usuarios" element={<AdminUsuarios />} />}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
+      <Route path="/privacidade" element={<PrivacidadeTermos />} />
+      <Route path="/termos" element={<PrivacidadeTermos />} />
     </Routes>
   );
 }

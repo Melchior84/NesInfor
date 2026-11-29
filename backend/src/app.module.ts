@@ -1,7 +1,9 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
-import { APP_GUARD } from '@nestjs/core';
+import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { AuditInterceptor } from './auditoria/auditoria.interceptor';
+import { AuditoriaModule } from './auditoria/auditoria.module';
 import { AuthModule } from './auth/auth.module';
 import { CapsulasModule } from './capsulas/capsulas.module';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
@@ -17,6 +19,7 @@ import { UsuariosModule } from './usuarios/usuarios.module';
     ConfigModule.forRoot({ isGlobal: true }),
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 120 }]),
     DatabaseModule,
+    AuditoriaModule,
     MailModule,
     AuthModule,
     UsuariosModule,
@@ -29,6 +32,7 @@ import { UsuariosModule } from './usuarios/usuarios.module';
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
+    { provide: APP_INTERCEPTOR, useClass: AuditInterceptor },
   ],
 })
 export class AppModule {}

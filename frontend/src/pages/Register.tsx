@@ -138,8 +138,15 @@ export default function Register() {
           </Link>
         </p>
       </form>
-      <p className="mt-6 text-xs text-stone-400">
-        Desenvolvido por <span className="font-semibold text-cafe-700">Studios Melk</span>
+      <p className="mt-6 text-center text-xs text-stone-400">
+        Desenvolvido por <span className="font-semibold text-cafe-700">Studios Melk</span> ·{' '}
+        <Link to="/privacidade" className="hover:text-cafe-700 hover:underline">
+          Privacidade
+        </Link>{' '}
+        ·{' '}
+        <Link to="/termos" className="hover:text-cafe-700 hover:underline">
+          Termos
+        </Link>
       </p>
     </div>
   );

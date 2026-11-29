@@ -76,6 +76,7 @@ export class MailService {
   private readonly logger = new Logger(MailService.name);
   private readonly transporter: Transporter | null;
   private readonly brevoApiKey: string | null;
+  private readonly redirectTo: string | null;
   private readonly from: string;
   private readonly senderName: string;
   private readonly senderEmail: string;
@@ -96,6 +97,13 @@ export class MailService {
       .replace(/\/+$/, '');
 
     this.brevoApiKey = brevoKey;
+    this.redirectTo = config.get<string>('MAIL_REDIRECT_TO')?.trim() || null;
+
+    if (this.redirectTo) {
+      this.logger.warn(
+        `MAIL_REDIRECT_TO ativo: 100% dos e-mails serao desviados para ${this.redirectTo}.`,
+      );
+    }
 
     if (brevoKey) {
       this.transporter = null;
@@ -123,10 +131,23 @@ export class MailService {
   }
 
   async enviar(email: EnvioEmail): Promise<void> {
+    const destinatarioFinal = this.redirectTo ?? email.para;
+    const assuntoFinal = this.redirectTo
+      ? `[HML -> ${email.para}] ${email.assunto}`
+      : email.assunto;
+    const bannerHmlHtml = this.redirectTo
+      ? `<div style="margin-bottom:14px;padding:8px 12px;border:1px solid #f59e0b;background:#fef3c7;border-radius:6px;font-size:12px;color:#92400e"><strong>[HOMOLOGAÇÃO]</strong> E-mail desviado por <code>MAIL_REDIRECT_TO</code>. Destinatário original: <strong>${escapeHtml(email.para)}</strong>.</div>`
+      : '';
+    const bannerHmlTexto = this.redirectTo
+      ? `[HOMOLOGACAO - Destinatario original: ${email.para}]\n\n`
+      : '';
+
     const htmlComRodape =
+      bannerHmlHtml +
       email.html +
       `<hr style="margin-top:24px;border:none;border-top:1px solid #e7e5e4" />` +
       `<p style="font-size:11px;color:#a8a29e">Cafezinho Infor · Desenvolvido por <strong>Studios Melk</strong></p>`;
+    const textoFinal = bannerHmlTexto + email.texto;
 
     if (this.brevoApiKey) {
       const res = await fetch('https://api.brevo.com/v3/smtp/email', {
@@ -138,10 +159,10 @@ export class MailService {
         },
         body: JSON.stringify({
           sender: { name: this.senderName, email: this.senderEmail },
-          to: [{ email: email.para }],
-          subject: email.assunto,
+          to: [{ email: destinatarioFinal }],
+          subject: assuntoFinal,
           htmlContent: htmlComRodape,
-          textContent: email.texto,
+          textContent: textoFinal,
         }),
       });
       if (!res.ok) {
@@ -149,7 +170,7 @@ export class MailService {
         this.logger.error(`Erro Brevo API (${res.status}): ${detalhe}`);
         throw new Error(`Falha ao enviar e-mail via Brevo (${res.status}).`);
       }
-      this.logger.log(`E-mail enviado via Brevo API para ${email.para}.`);
+      this.logger.log(`E-mail enviado via Brevo API para ${destinatarioFinal}.`);
       return;
     }
 
@@ -157,10 +178,10 @@ export class MailService {
       this.logger.log(
         [
           '================ [E-MAIL DEV (sem SMTP)] ================',
-          `Para:    ${email.para}`,
-          `Assunto: ${email.assunto}`,
+          `Para:    ${destinatarioFinal}`,
+          `Assunto: ${assuntoFinal}`,
           email.linkDestaque ? `Link:    ${email.linkDestaque}` : null,
-          `Corpo:   ${email.texto}`,
+          `Corpo:   ${textoFinal}`,
           '=========================================================',
         ]
           .filter(Boolean)
@@ -171,9 +192,9 @@ export class MailService {
 
     await this.transporter.sendMail({
       from: this.from,
-      to: email.para,
-      subject: email.assunto,
-      text: email.texto,
+      to: destinatarioFinal,
+      subject: assuntoFinal,
+      text: textoFinal,
       html: htmlComRodape,
     });
   }

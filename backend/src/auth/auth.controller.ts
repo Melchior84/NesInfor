@@ -8,6 +8,7 @@ import {
   ConfirmarEmailDto,
   DadosPagamentoDto,
   EmailDto,
+  EncerrarContaDto,
   GoogleAuthDto,
   LoginDto,
   NomeExibicaoDto,
@@ -135,5 +136,23 @@ export class AuthController {
     @Body() dto: NomeExibicaoDto,
   ) {
     return this.auth.salvarNomeExibicao(usuario.id, dto.nomeExibicao);
+  }
+
+  /** LGPD Art. 18, II e V — Exportacao completa de dados pessoais do titular. */
+  @Throttle({ default: { ttl: 60_000, limit: 5 } })
+  @Get('export-data')
+  exportarDados(@CurrentUser() usuario: UsuarioAutenticado) {
+    return this.auth.exportarDados(usuario.id);
+  }
+
+  /** LGPD Art. 18, VI e Art. 16 — Encerramento e anonimizacao definitiva no app. */
+  @Throttle({ default: { ttl: 60_000, limit: 3 } })
+  @HttpCode(200)
+  @Post('close-account')
+  encerrarConta(
+    @CurrentUser() usuario: UsuarioAutenticado,
+    @Body() dto: EncerrarContaDto,
+  ) {
+    return this.auth.encerrarConta(usuario, dto.confirmacao);
   }
 }

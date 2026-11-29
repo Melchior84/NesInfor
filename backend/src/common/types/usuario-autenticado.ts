@@ -7,6 +7,7 @@ export interface UsuarioAutenticado {
   nomeExibicao: string;
   email: string;
   perfil: Perfil;
+  isAuditor: boolean;
   deveTrocarSenha: boolean;
   tema: Tema;
 }

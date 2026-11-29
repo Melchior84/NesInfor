@@ -50,13 +50,14 @@ export class JwtAuthGuard implements CanActivate {
       nome_exibicao: string | null;
       email: string;
       perfil: 'ADMIN' | 'USUARIO';
+      is_auditor: number;
       ativo: number;
       email_verificado: number;
       aprovado: number;
       deve_trocar_senha: number;
       tema: 'claro' | 'escuro' | null;
     }>(
-      `SELECT id, nome, nome_exibicao, email, perfil, ativo, email_verificado, aprovado, deve_trocar_senha, tema
+      `SELECT id, nome, nome_exibicao, email, perfil, is_auditor, ativo, email_verificado, aprovado, deve_trocar_senha, tema
          FROM usuarios WHERE id = ?`,
       [payload.sub],
     );
@@ -91,6 +92,7 @@ export class JwtAuthGuard implements CanActivate {
       nomeExibicao: usuario.nome_exibicao?.trim() || usuario.nome,
       email: usuario.email,
       perfil: usuario.perfil,
+      isAuditor: usuario.perfil === 'ADMIN' && Boolean(usuario.is_auditor),
       deveTrocarSenha,
       tema: usuario.tema === 'escuro' ? 'escuro' : 'claro',
     } satisfies UsuarioAutenticado;

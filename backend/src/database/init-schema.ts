@@ -20,6 +20,7 @@ export async function garantirSchema(
       email VARCHAR(180) NOT NULL,
       senha_hash VARCHAR(255) NOT NULL,
       perfil ENUM('ADMIN', 'USUARIO') NOT NULL DEFAULT 'USUARIO',
+      is_auditor TINYINT(1) NOT NULL DEFAULT 0,
       ativo TINYINT(1) NOT NULL DEFAULT 1,
       email_verificado TINYINT(1) NOT NULL DEFAULT 1,
       aprovado TINYINT(1) NOT NULL DEFAULT 1,
@@ -218,6 +219,12 @@ export async function garantirSchema(
     );
     logger.log(`Coluna usuarios.nome_exibicao adicionada (banco ${dbName}).`);
   }
+  if (!usrExistentes.has('is_auditor')) {
+    await pool.query(
+      `ALTER TABLE usuarios ADD COLUMN is_auditor TINYINT(1) NOT NULL DEFAULT 0 AFTER perfil`,
+    );
+    logger.log(`Coluna usuarios.is_auditor adicionada (banco ${dbName}).`);
+  }
 
   const [pixColRows] = await pool.execute(
     `SELECT CHARACTER_MAXIMUM_LENGTH AS tamanho
@@ -272,6 +279,25 @@ export async function garantirSchema(
       PRIMARY KEY (id),
       UNIQUE KEY uq_sol_abertura_usuario (usuario_id),
       CONSTRAINT fk_sol_abertura_usuario FOREIGN KEY (usuario_id) REFERENCES usuarios (id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS audit_logs (
+      id INT NOT NULL AUTO_INCREMENT,
+      acao VARCHAR(40) NOT NULL,
+      entidade VARCHAR(60) NOT NULL,
+      entidade_id VARCHAR(60) NULL,
+      ator_id INT NULL,
+      ator_nome VARCHAR(120) NULL,
+      ator_email VARCHAR(180) NULL,
+      detalhes JSON NULL,
+      ip VARCHAR(64) NULL,
+      criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (id),
+      KEY idx_audit_criado (criado_em),
+      KEY idx_audit_entidade (entidade, acao),
+      KEY idx_audit_ator (ator_id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `);
 

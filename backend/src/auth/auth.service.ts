@@ -24,6 +24,7 @@ interface UsuarioRow {
   email: string;
   senha_hash: string;
   perfil: 'ADMIN' | 'USUARIO';
+  is_auditor: number;
   ativo: number;
   email_verificado: number;
   aprovado: number;
@@ -241,7 +242,7 @@ export class AuthService {
         }
 
         let [row] = await this.db.query<UsuarioRow>(
-          `SELECT id, nome, nome_exibicao, email, senha_hash, perfil, ativo, email_verificado, aprovado, deve_trocar_senha, tema
+          `SELECT id, nome, nome_exibicao, email, senha_hash, perfil, is_auditor, ativo, email_verificado, aprovado, deve_trocar_senha, tema
              FROM usuarios WHERE email = ?`,
           [email],
         );
@@ -271,7 +272,7 @@ export class AuthService {
             );
           }
           [row] = await this.db.query<UsuarioRow>(
-            `SELECT id, nome, nome_exibicao, email, senha_hash, perfil, ativo, email_verificado, aprovado, deve_trocar_senha, tema
+            `SELECT id, nome, nome_exibicao, email, senha_hash, perfil, is_auditor, ativo, email_verificado, aprovado, deve_trocar_senha, tema
                FROM usuarios WHERE id = ?`,
             [res.insertId],
           );
@@ -316,6 +317,7 @@ export class AuthService {
           nomeExibicao: row.nome_exibicao?.trim() || row.nome,
           email: row.email,
           perfil: row.perfil,
+          isAuditor: row.perfil === 'ADMIN' && Boolean(row.is_auditor),
           deveTrocarSenha: Boolean(row.deve_trocar_senha),
           tema: row.tema === 'escuro' ? 'escuro' : 'claro',
         };
@@ -324,7 +326,7 @@ export class AuthService {
     }
 
     const [row] = await this.db.query<UsuarioRow>(
-      `SELECT id, nome, nome_exibicao, email, senha_hash, perfil, ativo, email_verificado, aprovado, deve_trocar_senha, tema
+      `SELECT id, nome, nome_exibicao, email, senha_hash, perfil, is_auditor, ativo, email_verificado, aprovado, deve_trocar_senha, tema
          FROM usuarios WHERE email = ?`,
       [email],
     );
@@ -351,6 +353,7 @@ export class AuthService {
       nomeExibicao: row.nome_exibicao?.trim() || row.nome,
       email: row.email,
       perfil: row.perfil,
+      isAuditor: row.perfil === 'ADMIN' && Boolean(row.is_auditor),
       deveTrocarSenha: Boolean(row.deve_trocar_senha),
       tema: row.tema === 'escuro' ? 'escuro' : 'claro',
     };
@@ -385,7 +388,7 @@ export class AuthService {
     const nome = (payload.name?.trim() || email.split('@')[0]).slice(0, 120);
 
     const [existente] = await this.db.query<UsuarioRow>(
-      `SELECT id, nome, nome_exibicao, email, senha_hash, perfil, ativo, email_verificado, aprovado, deve_trocar_senha, tema
+      `SELECT id, nome, nome_exibicao, email, senha_hash, perfil, is_auditor, ativo, email_verificado, aprovado, deve_trocar_senha, tema
          FROM usuarios WHERE email = ?`,
       [email],
     );
@@ -412,6 +415,7 @@ export class AuthService {
         nomeExibicao: existente.nome_exibicao?.trim() || existente.nome,
         email: existente.email,
         perfil: existente.perfil,
+        isAuditor: existente.perfil === 'ADMIN' && Boolean(existente.is_auditor),
         deveTrocarSenha: Boolean(existente.deve_trocar_senha),
         tema: existente.tema === 'escuro' ? 'escuro' : 'claro',
       };
@@ -456,6 +460,7 @@ export class AuthService {
         nomeExibicao: nome,
         email,
         perfil: 'USUARIO',
+        isAuditor: false,
         deveTrocarSenha: false,
         tema: 'claro',
       };
@@ -632,6 +637,216 @@ export class AuthService {
       await this.authDb.atualizarNomeExibicao(u.email, nomeExibicao);
     }
     return { nomeExibicao };
+  }
+
+  /**
+   * LGPD (Lei 13.709/2018, Art. 18, II e V): exporta todos os dados pessoais
+   * e historico do titular no Cafezinho Infor em formato portavel (JSON).
+   */
+  async exportarDados(usuarioId: number) {
+    const [perfil] = await this.db.query<{
+      id: number;
+      nome: string;
+      nomeExibicao: string | null;
+      email: string;
+      perfil: 'ADMIN' | 'USUARIO';
+      ativo: number;
+      emailVerificado: number;
+      aprovado: number;
+      tema: 'claro' | 'escuro';
+      receberEmailsCafe: number;
+      pixChave: string | null;
+      banco: string | null;
+      agencia: string | null;
+      conta: string | null;
+      criadoEm: Date;
+      atualizadoEm: Date;
+    }>(
+      `SELECT id, nome, nome_exibicao AS nomeExibicao, email, perfil,
+              ativo, email_verificado AS emailVerificado, aprovado, tema,
+              receber_emails_cafe AS receberEmailsCafe,
+              pix_chave AS pixChave, banco, agencia, conta,
+              criado_em AS criadoEm, atualizado_em AS atualizadoEm
+         FROM usuarios WHERE id = ?`,
+      [usuarioId],
+    );
+
+    const solicitacoes = await this.db.query<{
+      solicitacaoId: number;
+      rodadaId: number;
+      rodadaTitulo: string;
+      rodadaStatus: string;
+      statusPagamento: string;
+      dataPagamento: Date | null;
+      cafezinhosGorjeta: number;
+      valorGorjeta: number;
+      criadoEm: Date;
+    }>(
+      `SELECT s.id AS solicitacaoId, r.id AS rodadaId, r.titulo AS rodadaTitulo,
+              r.status AS rodadaStatus, s.status_pagamento AS statusPagamento,
+              s.data_pagamento AS dataPagamento,
+              s.cafezinhos_gorjeta AS cafezinhosGorjeta,
+              s.valor_gorjeta AS valorGorjeta,
+              s.criado_em AS criadoEm
+         FROM solicitacoes s
+         JOIN rodadas_pedido r ON r.id = s.rodada_id
+        WHERE s.usuario_id = ?
+        ORDER BY r.id DESC`,
+      [usuarioId],
+    );
+
+    const itens = await this.db.query<{
+      solicitacaoId: number;
+      capsulaNome: string;
+      quantidade: number;
+      precoUnitario: number;
+    }>(
+      `SELECT i.solicitacao_id AS solicitacaoId, c.nome AS capsulaNome,
+              i.quantidade, i.preco_unitario AS precoUnitario
+         FROM itens_solicitacao i
+         JOIN solicitacoes s ON s.id = i.solicitacao_id
+         JOIN capsulas c ON c.id = i.capsula_id
+        WHERE s.usuario_id = ?
+        ORDER BY i.id ASC`,
+      [usuarioId],
+    );
+
+    const itensPorSol = new Map<number, typeof itens>();
+    for (const it of itens) {
+      const arr = itensPorSol.get(it.solicitacaoId) ?? [];
+      arr.push(it);
+      itensPorSol.set(it.solicitacaoId, arr);
+    }
+
+    const brindesGanhos = await this.db.query<{
+      brindeNome: string;
+      rodadaId: number;
+      rodadaTitulo: string;
+      sorteadoEm: Date | null;
+    }>(
+      `SELECT b.nome AS brindeNome, b.rodada_id AS rodadaId,
+              r.titulo AS rodadaTitulo, b.sorteado_em AS sorteadoEm
+         FROM brindes_rodada b
+         JOIN rodadas_pedido r ON r.id = b.rodada_id
+        WHERE b.vencedor_id = ?
+        ORDER BY b.sorteado_em DESC`,
+      [usuarioId],
+    );
+
+    return {
+      aplicacao: 'Cafezinho Infor (Studios Melk)',
+      exportadoEm: new Date().toISOString(),
+      perfil: perfil
+        ? {
+            id: perfil.id,
+            nome: perfil.nome,
+            nomeExibicao: perfil.nomeExibicao?.trim() || perfil.nome,
+            email: perfil.email,
+            perfil: perfil.perfil,
+            ativo: Boolean(perfil.ativo),
+            emailVerificado: Boolean(perfil.emailVerificado),
+            aprovado: Boolean(perfil.aprovado),
+            tema: perfil.tema,
+            receberEmailsCafe: Boolean(perfil.receberEmailsCafe),
+            dadosPagamento: {
+              pixChave: perfil.pixChave,
+              banco: perfil.banco,
+              agencia: perfil.agencia,
+              conta: perfil.conta,
+            },
+            criadoEm: perfil.criadoEm,
+            atualizadoEm: perfil.atualizadoEm,
+          }
+        : null,
+      pedidos: solicitacoes.map((s) => ({
+        ...s,
+        itens: (itensPorSol.get(s.solicitacaoId) ?? []).map((it) => ({
+          sabor: it.capsulaNome,
+          quantidade: it.quantidade,
+          precoUnitario: it.precoUnitario,
+        })),
+      })),
+      brindesSorteados: brindesGanhos,
+    };
+  }
+
+  /**
+   * LGPD (Lei 13.709/2018, Art. 18, VI e Art. 16): anonimiza definitivamente
+   * os dados pessoais no Cafezinho Infor preservando apenas o historico
+   * financeiro anonimo ("Usuario removido"), sem apagar a conta compartilhada
+   * no Studios Melk Auth.
+   */
+  async encerrarConta(usuario: UsuarioAutenticado, confirmacao: string) {
+    if (confirmacao?.trim().toUpperCase() !== 'ENCERRAR') {
+      throw new BadRequestException(
+        'Digite ENCERRAR para confirmar o encerramento definitivo da sua conta.',
+      );
+    }
+
+    await this.db.transaction(async (tx) => {
+      if (usuario.perfil === 'ADMIN') {
+        const [outros] = await tx.query<{ total: number }>(
+          `SELECT COUNT(*) AS total
+             FROM usuarios
+            WHERE perfil = 'ADMIN' AND ativo = 1 AND id <> ?`,
+          [usuario.id],
+        );
+        if (Number(outros?.total ?? 0) === 0) {
+          throw new BadRequestException(
+            'Voce e o unico administrador ativo. Promova outro usuario para ADMIN antes de encerrar sua conta.',
+          );
+        }
+      }
+
+      const emailAnonimo = `removido_${usuario.id}_${Date.now()}@anonimo.local`;
+      const hashInutilizavel = await argon2.hash(randomBytes(32).toString('hex'), {
+        type: argon2.argon2id,
+      });
+
+      await tx.execute(
+        `UPDATE usuarios
+            SET nome = 'Usuario removido',
+                nome_exibicao = 'Usuario removido',
+                email = ?,
+                senha_hash = ?,
+                perfil = 'USUARIO',
+                is_auditor = 0,
+                ativo = 0,
+                aprovado = 0,
+                email_verificado = 0,
+                deve_trocar_senha = 0,
+                receber_emails_cafe = 0,
+                pix_chave = NULL,
+                banco = NULL,
+                agencia = NULL,
+                conta = NULL,
+                atualizado_em = NOW()
+          WHERE id = ?`,
+        [emailAnonimo, hashInutilizavel, usuario.id],
+      );
+
+      await tx.execute(
+        `UPDATE audit_logs
+            SET ator_nome = 'Usuario removido', ator_email = NULL
+          WHERE ator_id = ?`,
+        [usuario.id],
+      );
+
+      await tx.execute(
+        'DELETE FROM tokens_autenticacao WHERE usuario_id = ?',
+        [usuario.id],
+      );
+      await tx.execute(
+        'DELETE FROM solicitacoes_abertura_rodada WHERE usuario_id = ?',
+        [usuario.id],
+      );
+    });
+
+    this.logger.log(`Conta #${usuario.id} anonimizada definitivamente a pedido do titular (LGPD).`);
+    return {
+      mensagem:
+        'Sua conta no Cafezinho Infor foi encerrada e seus dados pessoais foram anonimizados definitivamente.',
+    };
   }
 
   private async criarToken(

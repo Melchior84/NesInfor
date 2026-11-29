@@ -1,4 +1,5 @@
 import type {
+  AuditoriaResponse,
   Capsula,
   CapsulaPublica,
   DadosPagamento,
@@ -114,6 +115,9 @@ export const api = {
   salvarTema: (tema: Tema) => put<{ tema: Tema }>('/auth/tema', { tema }),
   salvarNomeExibicao: (nomeExibicao: string) =>
     put<{ nomeExibicao: string }>('/auth/nome-exibicao', { nomeExibicao }),
+  exportarDados: () => get<Record<string, unknown>>('/auth/export-data'),
+  encerrarConta: (confirmacao: string) =>
+    post<{ mensagem: string }>('/auth/close-account', { confirmacao }),
 
   // cápsulas
   capsulasPublico: () => get<CapsulaPublica[]>('/capsulas/publico'),
@@ -173,8 +177,26 @@ export const api = {
   aprovarUsuario: (id: number) => post<UsuarioAdmin>(`/usuarios/${id}/aprovar`),
   recusarUsuario: (id: number) =>
     request<{ mensagem: string }>('DELETE', `/usuarios/${id}/recusar`),
-  atualizarUsuario: (id: number, d: { perfil?: Perfil; ativo?: boolean }) =>
-    patch<UsuarioAdmin>(`/usuarios/${id}`, d),
+  atualizarUsuario: (
+    id: number,
+    d: { perfil?: Perfil; ativo?: boolean; isAuditor?: boolean },
+  ) => patch<UsuarioAdmin>(`/usuarios/${id}`, d),
+  auditoria: (filtros: {
+    entidade?: string;
+    acao?: string;
+    busca?: string;
+    pagina?: number;
+    limite?: number;
+  }) => {
+    const qs = new URLSearchParams();
+    if (filtros.entidade) qs.set('entidade', filtros.entidade);
+    if (filtros.acao) qs.set('acao', filtros.acao);
+    if (filtros.busca) qs.set('busca', filtros.busca);
+    if (filtros.pagina) qs.set('pagina', String(filtros.pagina));
+    if (filtros.limite) qs.set('limite', String(filtros.limite));
+    const sufixo = qs.toString() ? `?${qs.toString()}` : '';
+    return get<AuditoriaResponse>(`/auditoria${sufixo}`);
+  },
   resetarSenhaUsuario: (id: number) =>
     post<{ mensagem: string; usuarioId: number; email: string; senhaTemporaria: string }>(
       `/usuarios/${id}/resetar-senha`,
