@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { BadgeRodada } from '../components/Badges';
 import MeuPedido from '../components/MeuPedido';
-import PainelOrganizador from '../components/PainelOrganizador';
 import SaborCard from '../components/SaborCard';
 import SorteioBrindes from '../components/SorteioBrindes';
 import { useToast } from '../components/Toast';
@@ -13,8 +12,6 @@ import type {
   Capsula,
   MeuPedido as Pedido,
   Painel,
-  Participantes,
-  ResumoCompra,
   Rodada,
   SorteioRodada,
 } from '../types';
@@ -26,8 +23,6 @@ interface Dados {
   painel: Painel | null;
   pedido: Pedido | null;
   capsulas: Capsula[];
-  participantes: Participantes | null;
-  resumoCompra: ResumoCompra | null;
   sorteio: SorteioRodada | null;
 }
 
@@ -36,8 +31,6 @@ const VAZIO: Dados = {
   painel: null,
   pedido: null,
   capsulas: [],
-  participantes: null,
-  resumoCompra: null,
   sorteio: null,
 };
 
@@ -60,18 +53,15 @@ export default function Dashboard() {
         return;
       }
 
-      const organiza = usuario!.perfil === 'ADMIN' || rodada.organizadorId === usuario!.id;
       const podeSortear = ['FECHADO', 'COMPRADO', 'ENTREGUE'].includes(rodada.status);
-      const [painel, pedido, capsulas, participantes, resumoCompra, sorteio] = await Promise.all([
+      const [painel, pedido, capsulas, sorteio] = await Promise.all([
         api.painel(rodada.id),
         api.meuPedido(rodada.id),
         rodada.status === 'ABERTO' ? api.capsulas(true) : Promise.resolve([] as Capsula[]),
-        organiza ? api.participantes(rodada.id) : Promise.resolve(null),
-        organiza ? api.resumoCompra(rodada.id) : Promise.resolve(null),
         podeSortear ? api.brindes(rodada.id) : Promise.resolve(null),
       ]);
       if (minha !== seq.current) return; // resposta antiga
-      setDados({ rodada, painel, pedido, capsulas, participantes, resumoCompra, sorteio });
+      setDados({ rodada, painel, pedido, capsulas, sorteio });
       setErro(null);
     } catch (e) {
       if (minha === seq.current) setErro(e instanceof Error ? e.message : String(e));
@@ -152,11 +142,18 @@ export default function Dashboard() {
               )}
             </p>
           </div>
-          {rodada.organizadorId === null && ativa && (
-            <button className="btn-primary" onClick={assumir}>
-              Assumir organização desta rodada
-            </button>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {rodada.organizadorId === null && ativa && (
+              <button className="btn-primary" onClick={assumir}>
+                Assumir organização desta rodada
+              </button>
+            )}
+            {organiza && (
+              <Link to={`/organizacao/${rodada.id}`} className="btn-secondary btn-sm">
+                📋 Abrir Organização →
+              </Link>
+            )}
+          </div>
         </div>
 
         <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -198,15 +195,6 @@ export default function Dashboard() {
           sorteio={dados.sorteio}
           usuarioId={usuario!.id}
           onChange={(s) => setDados((d) => (d ? { ...d, sorteio: s } : d))}
-        />
-      )}
-
-      {organiza && (
-        <PainelOrganizador
-          rodada={rodada}
-          participantes={dados.participantes}
-          resumoCompra={dados.resumoCompra}
-          onChange={() => void carregar()}
         />
       )}
     </div>

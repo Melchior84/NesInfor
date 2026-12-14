@@ -9,6 +9,7 @@ import EsqueciSenha from './pages/EsqueciSenha';
 import Historico from './pages/Historico';
 import Home from './pages/Home';
 import Login from './pages/Login';
+import Organizacao from './pages/Organizacao';
 import PainelUsuario from './pages/PainelUsuario';
 import PrivacidadeTermos from './pages/PrivacidadeTermos';
 import RankingCafezinhos from './pages/RankingCafezinhos';
@@ -56,6 +57,8 @@ export default function App() {
         <Route path="rodadas" element={<Historico />} />
         <Route path="rodadas/:id" element={<Dashboard />} />
         <Route path="ranking" element={<RankingCafezinhos />} />
+        <Route path="organizacao" element={<Organizacao />} />
+        <Route path="organizacao/:id" element={<Organizacao />} />
         {admin && <Route path="admin/capsulas" element={<AdminCapsulas />} />}
         {admin && <Route path="admin/usuarios" element={<AdminUsuarios />} />}
         <Route path="*" element={<Navigate to="/" replace />} />

@@ -347,7 +347,7 @@ export default function PainelUsuario() {
                     <h3 className="text-xs font-semibold uppercase tracking-wide text-cafe-700">
                       Solicitações de abertura ({dados.solicitacaoAbertura.solicitantes.length})
                     </h3>
-                    <Link to="/rodadas" className="btn-secondary btn-sm">
+                    <Link to="/organizacao" className="btn-secondary btn-sm">
                       Abrir nova rodada →
                     </Link>
                   </div>

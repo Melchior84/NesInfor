@@ -1,5 +1,7 @@
+import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
+import { api } from '../lib/api';
 
 const link = ({ isActive }: { isActive: boolean }) =>
   `rounded-lg px-3 py-1.5 text-sm font-medium ${
@@ -9,6 +11,28 @@ const link = ({ isActive }: { isActive: boolean }) =>
 export default function Layout() {
   const { usuario, sair, tema, alternarTema } = useAuth();
   const admin = usuario?.perfil === 'ADMIN';
+  const [ehOrganizador, setEhOrganizador] = useState(false);
+
+  useEffect(() => {
+    if (!usuario || admin) {
+      setEhOrganizador(false);
+      return;
+    }
+    let ativo = true;
+    api
+      .rodadas()
+      .then((lista) => {
+        if (ativo) {
+          setEhOrganizador(lista.some((r) => r.organizadorId === usuario.id));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      ativo = false;
+    };
+  }, [usuario, admin]);
+
+  const podeOrganizar = admin || ehOrganizador;
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -28,6 +52,11 @@ export default function Layout() {
             <NavLink to="/ranking" className={link}>
               🏆 Ranking
             </NavLink>
+            {podeOrganizar && (
+              <NavLink to="/organizacao" className={link}>
+                📋 Organização
+              </NavLink>
+            )}
             {admin && (
               <>
                 <NavLink to="/admin/capsulas" className={link}>
