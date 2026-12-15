@@ -31,6 +31,8 @@ export default function PainelOrganizador({ rodada, participantes, resumoCompra,
   const [banco, setBanco] = useState('');
   const [agencia, setAgencia] = useState('');
   const [conta, setConta] = useState('');
+  const [dadosSalvos, setDadosSalvos] = useState(false);
+  const [expandirPag, setExpandirPag] = useState(true);
   const [usuarios, setUsuarios] = useState<UsuarioAdmin[]>([]);
 
   const isAdmin = usuario?.perfil === 'ADMIN';
@@ -40,10 +42,17 @@ export default function PainelOrganizador({ rodada, participantes, resumoCompra,
     api
       .dadosPagamento()
       .then((d) => {
-        setPixChave(d.pixChave ?? '');
-        setBanco(d.banco ?? '');
-        setAgencia(d.agencia ?? '');
-        setConta(d.conta ?? '');
+        const pix = d.pixChave ?? '';
+        const b = d.banco ?? '';
+        const ag = d.agencia ?? '';
+        const cc = d.conta ?? '';
+        setPixChave(pix);
+        setBanco(b);
+        setAgencia(ag);
+        setConta(cc);
+        const preenchido = Boolean(pix.trim() || b.trim() || ag.trim() || cc.trim());
+        setDadosSalvos(preenchido);
+        setExpandirPag(!preenchido);
       })
       .catch(() => {});
   }, []);
@@ -60,12 +69,18 @@ export default function PainelOrganizador({ rodada, participantes, resumoCompra,
     e.preventDefault();
     setSalvandoPag(true);
     try {
-      await api.salvarDadosPagamento({
+      const payload = {
         pixChave: pixChave.trim() || null,
         banco: banco.trim() || null,
         agencia: agencia.trim() || null,
         conta: conta.trim() || null,
-      });
+      };
+      await api.salvarDadosPagamento(payload);
+      const preenchido = Boolean(
+        payload.pixChave || payload.banco || payload.agencia || payload.conta,
+      );
+      setDadosSalvos(preenchido);
+      setExpandirPag(!preenchido);
       toast.ok('Dados de pagamento salvos!');
       onChange();
     } catch (err) {
@@ -137,6 +152,9 @@ export default function PainelOrganizador({ rodada, participantes, resumoCompra,
   }
 
   const proximos = TRANSICOES[rodada.status];
+  const pendentesPagamento = (participantes?.participantes ?? []).filter(
+    (p) => p.valorAPagar > 0 && p.statusPagamento !== 'PAGO',
+  ).length;
 
   return (
     <section className="card space-y-6 border-cafe-200 bg-cafe-50/40">
@@ -172,72 +190,134 @@ export default function PainelOrganizador({ rodada, participantes, resumoCompra,
         )}
       </div>
 
-      {/* Dados de pagamento do organizador enviados por e-mail ao fechar */}
-      <form onSubmit={salvarPagamento} className="rounded-lg border border-stone-200 bg-white p-4 space-y-3">
-        <div>
-          <h3 className="text-sm font-semibold text-stone-800">
-            Dados para pagamento (exibidos no site e enviados por e-mail ao fechar a rodada)
-          </h3>
-          <p className="text-xs text-stone-500">
-            Informe sua chave PIX ou cole um código <strong>PIX Copia e Cola</strong> (começando com{' '}
-            <code>000201...</code>) para gerar o QR Code automaticamente.
-          </p>
+      {/* Dados de pagamento do organizador (recolhe automaticamente quando já preenchidos) */}
+      {dadosSalvos && !expandirPag ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-stone-200 bg-white px-4 py-3">
+          <div className="space-y-0.5 text-xs">
+            <div className="font-semibold text-emerald-700">
+              ✓ Dados de pagamento cadastrados
+            </div>
+            <div className="text-stone-500">
+              {pixChave.trim().startsWith('000201') && pixChave.includes('br.gov.bcb.pix')
+                ? 'PIX Copia e Cola (QR Code gerado automaticamente no site e nos e-mails)'
+                : pixChave.trim()
+                  ? `Chave PIX: ${pixChave.trim()}`
+                  : null}
+              {(banco.trim() || agencia.trim() || conta.trim()) && (
+                <>
+                  {pixChave.trim() ? ' · ' : ''}
+                  {[
+                    banco.trim() ? `Banco ${banco.trim()}` : null,
+                    agencia.trim() ? `Ag. ${agencia.trim()}` : null,
+                    conta.trim() ? `Conta ${conta.trim()}` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' | ')}
+                </>
+              )}
+            </div>
+          </div>
+          <button
+            type="button"
+            className="btn-secondary btn-sm"
+            onClick={() => setExpandirPag(true)}
+          >
+            Alterar dados bancários ▾
+          </button>
         </div>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="sm:col-span-2 lg:col-span-4">
-            <label className="label" htmlFor="pag-pix">
-              Chave PIX ou código PIX Copia e Cola
-            </label>
-            <input
-              id="pag-pix"
-              maxLength={500}
-              className="input font-mono text-xs"
-              placeholder="CPF, e-mail, celular, chave aleatória ou código PIX Copia e Cola (000201...)"
-              value={pixChave}
-              onChange={(e) => setPixChave(e.target.value)}
-            />
-            {pixChave.trim().startsWith('000201') && pixChave.includes('br.gov.bcb.pix') && (
-              <p className="mt-1 text-xs font-medium text-emerald-700">
-                ✓ Código PIX Copia e Cola detectado — o QR Code será exibido automaticamente no site
-                e nos e-mails de cobrança!
+      ) : (
+        <form
+          onSubmit={salvarPagamento}
+          className="rounded-lg border border-stone-200 bg-white p-4 space-y-3"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-semibold text-stone-800">
+                Dados para pagamento (exibidos no site e enviados por e-mail ao fechar a rodada)
+              </h3>
+              <p className="text-xs text-stone-500">
+                Informe sua chave PIX ou cole um código <strong>PIX Copia e Cola</strong> (começando
+                com <code>000201...</code>) para gerar o QR Code automaticamente.
               </p>
+            </div>
+            {dadosSalvos && (
+              <button
+                type="button"
+                className="btn-secondary btn-sm"
+                onClick={() => setExpandirPag(false)}
+              >
+                Recolher ▴
+              </button>
             )}
           </div>
-          <div>
-            <label className="label" htmlFor="pag-banco">Banco</label>
-            <input
-              id="pag-banco"
-              className="input"
-              placeholder="Ex.: Itaú, Nubank, BB"
-              value={banco}
-              onChange={(e) => setBanco(e.target.value)}
-            />
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="sm:col-span-2 lg:col-span-4">
+              <label className="label" htmlFor="pag-pix">
+                Chave PIX ou código PIX Copia e Cola
+              </label>
+              <input
+                id="pag-pix"
+                maxLength={500}
+                className="input font-mono text-xs"
+                placeholder="CPF, e-mail, celular, chave aleatória ou código PIX Copia e Cola (000201...)"
+                value={pixChave}
+                onChange={(e) => setPixChave(e.target.value)}
+              />
+              {pixChave.trim().startsWith('000201') && pixChave.includes('br.gov.bcb.pix') && (
+                <p className="mt-1 text-xs font-medium text-emerald-700">
+                  ✓ Código PIX Copia e Cola detectado — o QR Code será exibido automaticamente no
+                  site e nos e-mails de cobrança!
+                </p>
+              )}
+            </div>
+            <div>
+              <label className="label" htmlFor="pag-banco">Banco</label>
+              <input
+                id="pag-banco"
+                className="input"
+                placeholder="Ex.: Itaú, Nubank, BB"
+                value={banco}
+                onChange={(e) => setBanco(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="label" htmlFor="pag-ag">Agência</label>
+              <input
+                id="pag-ag"
+                className="input"
+                placeholder="Ex.: 0001"
+                value={agencia}
+                onChange={(e) => setAgencia(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="label" htmlFor="pag-cc">Conta</label>
+              <input
+                id="pag-cc"
+                className="input"
+                placeholder="Ex.: 12345-6"
+                value={conta}
+                onChange={(e) => setConta(e.target.value)}
+              />
+            </div>
           </div>
-          <div>
-            <label className="label" htmlFor="pag-ag">Agência</label>
-            <input
-              id="pag-ag"
-              className="input"
-              placeholder="Ex.: 0001"
-              value={agencia}
-              onChange={(e) => setAgencia(e.target.value)}
-            />
+          <div className="flex flex-wrap gap-2">
+            <button className="btn-primary btn-sm" disabled={salvandoPag}>
+              {salvandoPag ? 'Salvando…' : 'Salvar dados de pagamento'}
+            </button>
+            {dadosSalvos && (
+              <button
+                type="button"
+                className="btn-secondary btn-sm"
+                disabled={salvandoPag}
+                onClick={() => setExpandirPag(false)}
+              >
+                Cancelar
+              </button>
+            )}
           </div>
-          <div>
-            <label className="label" htmlFor="pag-cc">Conta</label>
-            <input
-              id="pag-cc"
-              className="input"
-              placeholder="Ex.: 12345-6"
-              value={conta}
-              onChange={(e) => setConta(e.target.value)}
-            />
-          </div>
-        </div>
-        <button className="btn-secondary btn-sm" disabled={salvandoPag}>
-          {salvandoPag ? 'Salvando…' : 'Salvar dados de pagamento'}
-        </button>
-      </form>
+        </form>
+      )}
 
       <div>
         <h3 className="mb-2 text-sm font-semibold">Status da rodada</h3>
@@ -267,6 +347,14 @@ export default function PainelOrganizador({ rodada, participantes, resumoCompra,
 
       <div>
         <h3 className="mb-2 text-sm font-semibold">Participantes e pagamentos</h3>
+        {pendentesPagamento > 0 && rodada.status !== 'CANCELADO' && (
+          <div className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+            ⏳ Faltam <strong>{pendentesPagamento}</strong> pagamento
+            {pendentesPagamento === 1 ? '' : 's'} pendente
+            {pendentesPagamento === 1 ? '' : 's'} — a rodada permanecerá ativa até que todos sejam
+            marcados como pagos.
+          </div>
+        )}
         {!participantes || participantes.participantes.length === 0 ? (
           <p className="text-sm text-stone-500">Nenhum participante ainda.</p>
         ) : (
@@ -327,7 +415,7 @@ export default function PainelOrganizador({ rodada, participantes, resumoCompra,
             </table>
             {participantes.totalCafezinhosGorjeta > 0 && (
               <div className="mt-3 rounded-lg border border-cafe-200 bg-white px-3 py-2 text-xs text-cafe-800">
-                ☕ <strong>Caixinha para o Cafezinho Infor nesta rodada:</strong>{' '}
+                ☕ <strong>Caixinha para o Cafezinho Infor confirmada (pagos):</strong>{' '}
                 {participantes.totalCafezinhosGorjeta} cafezinho
                 {participantes.totalCafezinhosGorjeta > 1 ? 's' : ''} ·{' '}
                 <strong>{moeda(participantes.totalValorGorjeta)}</strong>

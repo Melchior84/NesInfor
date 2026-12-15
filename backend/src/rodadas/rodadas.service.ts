@@ -60,14 +60,43 @@ export class RodadasService {
     return this.db.query<Rodada>(`${SELECT_RODADA} ORDER BY r.id DESC`);
   }
 
-  /** Rodada em andamento (ABERTO/FECHADO/COMPRADO) ou null. */
+  /**
+   * Rodada em andamento:
+   * - ABERTO, FECHADO ou COMPRADO; OU
+   * - ENTREGUE enquanto ainda existir algum participante com valor a pagar (> 0)
+   *   e status_pagamento = 'PENDENTE'.
+   */
   async ativa(): Promise<Rodada | null> {
     const marcadores = STATUS_ATIVOS.map(() => '?').join(',');
-    const [rodada] = await this.db.query<Rodada>(
+    const [emAndamento] = await this.db.query<Rodada>(
       `${SELECT_RODADA} WHERE r.status IN (${marcadores}) ORDER BY r.id DESC LIMIT 1`,
       STATUS_ATIVOS,
     );
-    return rodada ?? null;
+    if (emAndamento) return emAndamento;
+
+    const [entregue] = await this.db.query<Rodada>(
+      `${SELECT_RODADA} WHERE r.status = 'ENTREGUE' ORDER BY r.id DESC LIMIT 1`,
+    );
+    if (!entregue) return null;
+
+    const pendentes = await this.db.query<{ usuarioId: number }>(
+      `SELECT usuario_id AS usuarioId
+         FROM solicitacoes
+        WHERE rodada_id = ? AND status_pagamento = 'PENDENTE'`,
+      [entregue.id],
+    );
+    if (pendentes.length === 0) return null;
+
+    const { participantes } = await this.calcular(entregue.id);
+    const devedoresIds = new Set(
+      participantes
+        .filter((p) => p.totalEmCaixasFechadas > 0)
+        .map((p) => p.usuarioId),
+    );
+    const temPagamentoPendente = pendentes.some((p) =>
+      devedoresIds.has(p.usuarioId),
+    );
+    return temPagamentoPendente ? entregue : null;
   }
 
   async obter(id: number, executor: SqlExecutor = this.db): Promise<Rodada> {
@@ -566,9 +595,11 @@ export class RodadasService {
         valorAPagar: Math.round((totalEmCaixasFechadas + valorGorjeta) * 100) / 100,
       };
     });
-    const totalCafezinhosGorjeta = lista.reduce((acc, p) => acc + p.cafezinhosGorjeta, 0);
+    // Contabiliza na caixinha da rodada apenas os pedidos ja marcados como PAGO
+    const pagos = lista.filter((p) => p.statusPagamento === 'PAGO');
+    const totalCafezinhosGorjeta = pagos.reduce((acc, p) => acc + p.cafezinhosGorjeta, 0);
     const totalValorGorjeta =
-      Math.round(lista.reduce((acc, p) => acc + p.valorGorjeta, 0) * 100) / 100;
+      Math.round(pagos.reduce((acc, p) => acc + p.valorGorjeta, 0) * 100) / 100;
     return {
       rodada,
       participantes: lista,

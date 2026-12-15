@@ -6,7 +6,7 @@ import NovaRodadaForm from '../components/NovaRodadaForm';
 import PainelOrganizador from '../components/PainelOrganizador';
 import SorteioBrindes from '../components/SorteioBrindes';
 import { api } from '../lib/api';
-import { dataHora, moeda, rodadaAtiva } from '../lib/format';
+import { dataHora, moeda } from '../lib/format';
 import type {
   Painel,
   Participantes,
@@ -32,8 +32,7 @@ export default function Organizacao() {
   const isAdmin = usuario?.perfil === 'ADMIN';
 
   const [rodadasPermitidas, setRodadasPermitidas] = useState<Rodada[] | null>(null);
-  const [temAtivaGeral, setTemAtivaGeral] = useState(false);
-  const [mostrarNovaRodada, setMostrarNovaRodada] = useState(false);
+  const [rodadaAtivaAtual, setRodadaAtivaAtual] = useState<Rodada | null>(null);
   const [dados, setDados] = useState<DadosOrg | null>(null);
   const [acessoNegado, setAcessoNegado] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
@@ -42,25 +41,27 @@ export default function Organizacao() {
   const carregar = useCallback(async () => {
     const minha = ++seq.current;
     try {
-      const todas = await api.rodadas();
+      const [todas, ativa] = await Promise.all([api.rodadas(), api.rodadaAtiva()]);
       if (minha !== seq.current) return;
 
-      setTemAtivaGeral(todas.some((r) => rodadaAtiva(r.status)));
+      setRodadaAtivaAtual(ativa);
       const minhas = isAdmin
         ? todas
         : todas.filter((r) => r.organizadorId === usuario?.id);
       setRodadasPermitidas(minhas);
 
-      if (minhas.length === 0) {
-        if (!isAdmin) {
-          setAcessoNegado(true);
-        }
+      if (minhas.length === 0 && !isAdmin) {
+        setAcessoNegado(true);
         setDados(null);
         setErro(null);
         return;
       }
 
       setAcessoNegado(false);
+
+      // Se a URL especificou :id, carrega aquela rodada (se autorizada).
+      // Caso contrario, foca APENAS na rodada ativa (se houver). Se nao houver
+      // rodada ativa, mostra a tela limpa para abrir uma nova rodada!
       let alvo: Rodada | undefined;
       if (id) {
         const alvoId = Number(id);
@@ -70,8 +71,14 @@ export default function Organizacao() {
           setDados(null);
           return;
         }
-      } else {
-        alvo = minhas.find((r) => rodadaAtiva(r.status)) ?? minhas[0];
+      } else if (ativa) {
+        alvo = minhas.find((r) => r.id === ativa.id);
+      }
+
+      if (!alvo) {
+        setDados(null);
+        setErro(null);
+        return;
       }
 
       const podeSortear = ['FECHADO', 'COMPRADO', 'ENTREGUE'].includes(alvo.status);
@@ -130,76 +137,110 @@ export default function Organizacao() {
     return <p className="text-stone-500">Carregando organização…</p>;
   }
 
-  const podeAbrirNova = isAdmin && !temAtivaGeral;
+  const podeAbrirNova = isAdmin && !rodadaAtivaAtual;
+  const anteriores = rodadasPermitidas.filter((r) => r.id !== rodadaAtivaAtual?.id);
 
   return (
     <div className="space-y-6">
-      {/* Cabeçalho da página de Organização */}
+      {/* Cabeçalho */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-cafe-700">📋 Organização</h1>
           <p className="text-sm text-stone-500">
-            Gerencie rodadas, dados de pagamento, participantes, compras na Nespresso e sorteios.
+            {dados
+              ? 'Gerencie a rodada selecionada, pagamentos, compras na Nespresso e sorteios.'
+              : 'Abra uma nova rodada de pedidos coletivos ou consulte uma rodada anterior.'}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {rodadasPermitidas.length > 1 && dados && (
-            <select
-              aria-label="Selecionar rodada"
-              className="input w-auto py-1.5 text-sm font-medium"
-              value={dados.rodada.id}
-              onChange={(e) => navigate(`/organizacao/${e.target.value}`)}
-            >
-              {rodadasPermitidas.map((r) => (
-                <option key={r.id} value={r.id}>
-                  #{r.id} · {r.titulo} ({r.status})
-                </option>
-              ))}
-            </select>
+          {id && (
+            <Link to="/organizacao" className="btn-secondary btn-sm">
+              ← Voltar para Organização
+            </Link>
           )}
-
           {dados && (
             <Link to={`/rodadas/${dados.rodada.id}`} className="btn-secondary btn-sm">
               Ver visão do participante →
             </Link>
           )}
-
-          {podeAbrirNova && (
-            <button
-              type="button"
-              className="btn-primary btn-sm"
-              onClick={() => setMostrarNovaRodada((v) => !v)}
-            >
-              {mostrarNovaRodada ? 'Fechar formulário' : '+ Abrir nova rodada'}
-            </button>
-          )}
         </div>
       </div>
 
-      {podeAbrirNova && (mostrarNovaRodada || rodadasPermitidas.length === 0) && (
-        <NovaRodadaForm
-          onCriada={(nova) => {
-            setMostrarNovaRodada(false);
-            navigate(`/organizacao/${nova.id}`);
-          }}
-        />
-      )}
-
+      {/* Sem rodada ativa e sem :id selecionado => Foco total em abrir nova rodada */}
       {!dados ? (
-        <div className="card py-10 text-center space-y-2">
-          <div className="text-4xl">☕</div>
-          <h2 className="text-base font-semibold text-stone-700">
-            Nenhuma rodada encontrada para organizar.
-          </h2>
-          {podeAbrirNova && (
-            <p className="text-sm text-stone-500">
-              Use o formulário acima para abrir a próxima rodada de café.
-            </p>
+        <div className="space-y-6">
+          {podeAbrirNova ? (
+            <NovaRodadaForm
+              onCriada={(nova) => {
+                navigate(`/organizacao/${nova.id}`);
+              }}
+            />
+          ) : (
+            <div className="card py-10 text-center space-y-2">
+              <div className="text-4xl">☕</div>
+              <h2 className="text-base font-semibold text-stone-700">
+                Nenhuma rodada ativa sob sua organização no momento.
+              </h2>
+              <p className="text-sm text-stone-500">
+                Quando um administrador abrir uma rodada e delegar a organização para você, ela
+                aparecerá aqui.
+              </p>
+            </div>
+          )}
+
+          {anteriores.length > 0 && (
+            <section className="card space-y-3">
+              <h2 className="text-sm font-semibold text-stone-700">
+                Consultar rodadas anteriores
+              </h2>
+              <div className="divide-y divide-stone-100">
+                {anteriores.slice(0, 10).map((r) => (
+                  <div
+                    key={r.id}
+                    className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm"
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-mono text-stone-400">#{r.id}</span>
+                      <span className="font-medium text-stone-800">{r.titulo}</span>
+                      <BadgeRodada status={r.status} />
+                    </div>
+                    <div className="flex items-center gap-3 text-xs text-stone-500">
+                      <span>{dataHora(r.dataAbertura)}</span>
+                      <Link
+                        to={`/organizacao/${r.id}`}
+                        className="font-medium text-cafe-600 hover:underline"
+                      >
+                        Gerenciar / Ver →
+                      </Link>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
           )}
         </div>
       ) : (
         <>
+          {/* Seletor discreto se o organizador quiser alternar para outra rodada */}
+          {rodadasPermitidas.length > 1 && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-stone-200 bg-white px-3 py-2 text-xs">
+              <span className="text-stone-500">Rodada selecionada:</span>
+              <select
+                aria-label="Trocar rodada"
+                className="input w-auto py-1 text-xs font-medium"
+                value={dados.rodada.id}
+                onChange={(e) => navigate(`/organizacao/${e.target.value}`)}
+              >
+                {rodadasPermitidas.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    #{r.id} · {r.titulo} ({r.status})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
           {/* Resumo compacto da rodada selecionada */}
           <section className="card space-y-4">
             <div className="flex flex-wrap items-start justify-between gap-3">

@@ -194,6 +194,7 @@ export default function Dashboard() {
           rodadaTitulo={rodada.titulo}
           sorteio={dados.sorteio}
           usuarioId={usuario!.id}
+          modoParticipante
           onChange={(s) => setDados((d) => (d ? { ...d, sorteio: s } : d))}
         />
       )}

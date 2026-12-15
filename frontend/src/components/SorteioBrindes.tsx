@@ -9,6 +9,13 @@ interface Props {
   sorteio: SorteioRodada;
   usuarioId: number;
   onChange: (novo: SorteioRodada) => void;
+  /**
+   * Quando true (tela Rodada Ativa): oculta cadastro/remoção de brindes e
+   * seleção de sorteador (que ficam no painel Organização), mantendo os
+   * resultados para participantes e o botão de sortear caso o usuário tenha
+   * sido designado como sorteador pelo Admin/Organizador.
+   */
+  modoParticipante?: boolean;
 }
 
 interface ResultadoAuditoria {
@@ -49,12 +56,21 @@ export default function SorteioBrindes({
   sorteio,
   usuarioId,
   onChange,
+  modoParticipante = false,
 }: Props) {
   const toast = useToast();
   const [ocupado, setOcupado] = useState(false);
   const [nome, setNome] = useState('');
   const [descricao, setDescricao] = useState('');
   const [auditorias, setAuditorias] = useState<Record<number, ResultadoAuditoria>>({});
+
+  const ehSorteadorDesignado =
+    sorteio.sorteadorId !== null && sorteio.sorteadorId === usuarioId;
+  const podeCadastrarERemover = !modoParticipante && sorteio.podeGerenciarSorteio;
+  const podeDefinirSorteador = !modoParticipante && sorteio.podeDefinirSorteador;
+  const podeSortearAqui = modoParticipante
+    ? ehSorteadorDesignado
+    : sorteio.podeGerenciarSorteio;
 
   async function executar(fn: () => Promise<SorteioRodada>, msg?: string) {
     setOcupado(true);
@@ -110,8 +126,8 @@ export default function SorteioBrindes({
     );
   }
 
-  // Oculta a seção se não houver brindes e o usuário não puder cadastrar
-  if (sorteio.brindes.length === 0 && !sorteio.podeGerenciarSorteio) {
+  // Oculta a seção se não houver brindes e o usuário não puder cadastrar aqui
+  if (sorteio.brindes.length === 0 && !podeCadastrarERemover) {
     return null;
   }
 
@@ -131,7 +147,7 @@ export default function SorteioBrindes({
           </p>
         </div>
 
-        {sorteio.podeDefinirSorteador && (
+        {podeDefinirSorteador && (
           <div className="min-w-56">
             <label className="label" htmlFor="sel-sorteador">
               Designar encarregado do sorteio
@@ -165,7 +181,7 @@ export default function SorteioBrindes({
         )}
       </div>
 
-      {sorteio.podeGerenciarSorteio && (
+      {podeCadastrarERemover && (
         <form
           onSubmit={adicionarBrinde}
           className="grid gap-2 rounded-lg bg-stone-50 p-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end"
@@ -448,40 +464,44 @@ export default function SorteioBrindes({
                         </span>
                       )}
 
-                      {sorteio.podeGerenciarSorteio && (
+                      {(podeSortearAqui || podeCadastrarERemover) && (
                         <div className="flex gap-1.5">
-                          <button
-                            type="button"
-                            disabled={ocupado || b.concorrentes.length === 0}
-                            className="btn-primary btn-sm"
-                            onClick={() => {
-                              if (
-                                confirm(
-                                  `Sortear "${b.nome}" entre ${b.concorrentes.length} participante(s)? O resultado será público e definitivo.`,
-                                )
-                              ) {
+                          {podeSortearAqui && (
+                            <button
+                              type="button"
+                              disabled={ocupado || b.concorrentes.length === 0}
+                              className="btn-primary btn-sm"
+                              onClick={() => {
+                                if (
+                                  confirm(
+                                    `Sortear "${b.nome}" entre ${b.concorrentes.length} participante(s)? O resultado será público e definitivo.`,
+                                  )
+                                ) {
+                                  void executar(
+                                    () => api.sortearBrinde(sorteio.rodadaId, b.id),
+                                    `Sorteio de "${b.nome}" realizado!`,
+                                  );
+                                }
+                              }}
+                            >
+                              🎲 Sortear agora
+                            </button>
+                          )}
+                          {podeCadastrarERemover && (
+                            <button
+                              type="button"
+                              disabled={ocupado}
+                              className="btn-danger btn-sm"
+                              onClick={() =>
                                 void executar(
-                                  () => api.sortearBrinde(sorteio.rodadaId, b.id),
-                                  `Sorteio de "${b.nome}" realizado!`,
-                                );
+                                  () => api.removerBrinde(sorteio.rodadaId, b.id),
+                                  'Brinde removido.',
+                                )
                               }
-                            }}
-                          >
-                            🎲 Sortear agora
-                          </button>
-                          <button
-                            type="button"
-                            disabled={ocupado}
-                            className="btn-danger btn-sm"
-                            onClick={() =>
-                              void executar(
-                                () => api.removerBrinde(sorteio.rodadaId, b.id),
-                                'Brinde removido.',
-                              )
-                            }
-                          >
-                            Remover
-                          </button>
+                            >
+                              Remover
+                            </button>
+                          )}
                         </div>
                       )}
                     </div>
