@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { moeda } from '../lib/format';
 import type { SaborPainel } from '../types';
 import { BadgeSabor } from './Badges';
@@ -11,7 +10,6 @@ export default function SaborCard({
   sabor: SaborPainel;
   usuarioId: number;
 }) {
-  const [aberto, setAberto] = useState(false);
   const { tamanhoCaixa, progressoAtual, faltamProximaCaixa } = sabor;
   const completa = faltamProximaCaixa === 0;
 
@@ -61,18 +59,13 @@ export default function SaborCard({
         </p>
       )}
 
-      <button
-        className="btn-secondary btn-sm self-start"
-        onClick={() => setAberto((v) => !v)}
-        aria-expanded={aberto}
-      >
-        {aberto ? '▾' : '▸'} Quem pediu ({sabor.participantes.length})
-      </button>
-
-      {aberto && (
+      <div className="border-t border-stone-100 pt-2">
+        <div className="mb-1 text-xs font-semibold text-stone-500">
+          Quem pediu ({sabor.participantes.length})
+        </div>
         <ul className="divide-y divide-stone-100 text-sm">
           {sabor.participantes.map((p) => (
-            <li key={p.usuarioId} className="flex items-center justify-between py-1.5">
+            <li key={p.usuarioId} className="flex items-center justify-between py-1">
               <span className={p.usuarioId === usuarioId ? 'font-semibold text-cafe-700' : ''}>
                 {p.nome}
                 {p.usuarioId === usuarioId && ' (você)'}
@@ -88,7 +81,7 @@ export default function SaborCard({
             </li>
           ))}
         </ul>
-      )}
+      </div>
     </div>
   );
 }
